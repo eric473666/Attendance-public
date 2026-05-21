@@ -1,0 +1,8 @@
+node_modules
+.next
+.env
+public/uploads
+dev-*.log
+*.tsbuildinfo
+PROJECT_CODE_EXPORT.txt
+mobile/

@@ -1,0 +1,470 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String   @db.VarChar(255)
+  name         String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  teacher      Teacher?
+  sessions     Session[]
+  parentStudents ParentStudent[]
+  createdLessonPackages LessonPackage[]
+  lessonConsumptionLedgers LessonConsumptionLedger[]
+  requestedLessonChangeRequests LessonChangeRequest[] @relation("LessonChangeRequestedBy")
+  reviewedLessonChangeRequests  LessonChangeRequest[] @relation("LessonChangeReviewedBy")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  PARENT
+}
+
+model Teacher {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  name      String
+  phone     String?
+  subjectTags Json?
+  note      String?  @db.Text
+  isActive  Boolean  @default(true)
+  status    String   @default("ACTIVE")
+  archivedAt DateTime?
+  user      User?    @relation(fields: [userId], references: [id])
+  classes   TeachingClass[]
+  schedules CourseSchedule[]
+  lessonPlans Lesson[] @relation("LessonDefaultTeacher")
+  lessons   LessonSession[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Student {
+  id          String        @id @default(cuid())
+  name        String
+  age         Int?
+  grade       String?
+  subjectTags Json?
+  parentPhone String?
+  note        String?       @db.Text
+  status      String        @default("ACTIVE")
+  archivedAt  DateTime?
+  classLinks  ClassStudent[]
+  parentLinks ParentStudent[]
+  lessonPackages LessonPackage[]
+  lessonConsumptionLedgers LessonConsumptionLedger[]
+  attendanceRecords AttendanceRecord[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([age])
+  @@index([grade])
+}
+
+model ParentStudent {
+  id        String   @id @default(cuid())
+  parentId  String
+  studentId String
+  parent    User     @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+}
+
+model TeachingClass {
+  id        String   @id @default(cuid())
+  name      String
+  gradeTag  String?
+  subjectTag String?
+  totalLessons Int?
+  teacherId String?
+  note      String?  @db.Text
+  isActive  Boolean  @default(true)
+  status    String   @default("ACTIVE")
+  archivedAt DateTime?
+  teacher   Teacher? @relation(fields: [teacherId], references: [id])
+  students  ClassStudent[]
+  schedules CourseSchedule[]
+  lessonPlans Lesson[]
+  changeRequests LessonChangeRequest[]
+  lessonPackages LessonPackage[]
+  lessons   LessonSession[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([gradeTag])
+  @@index([subjectTag])
+}
+
+model ClassStudent {
+  id        String @id @default(cuid())
+  classId   String
+  studentId String
+  class     TeachingClass @relation(fields: [classId], references: [id])
+  student   Student       @relation(fields: [studentId], references: [id])
+  joinedAt  DateTime      @default(now())
+  leftAt    DateTime?
+
+  @@unique([classId, studentId])
+}
+
+model Classroom {
+  id        String   @id @default(cuid())
+  campusId  String?
+  name      String
+  location  String?
+  note      String?  @db.Text
+  isActive  Boolean  @default(true)
+  schedules CourseSchedule[]
+  lessonPlans Lesson[] @relation("LessonDefaultClassroom")
+  lessons   LessonSession[]
+  cameras   Camera[]
+  campus    Campus?  @relation(fields: [campusId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campusId])
+}
+
+model Campus {
+  id                  String @id @default(cuid())
+  name                String
+  latitude            Float?
+  longitude           Float?
+  allowedRadiusMeters Int @default(500)
+  note                String? @db.Text
+  isActive            Boolean @default(true)
+  classrooms          Classroom[]
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model Camera {
+  id           String   @id @default(cuid())
+  classroomId String
+  name         String
+  provider     String?
+  streamUrl    String?  @db.Text
+  note         String?  @db.Text
+  isActive     Boolean  @default(true)
+  classroom    Classroom @relation(fields: [classroomId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model CourseSchedule {
+  id          String   @id @default(cuid())
+  classId     String
+  teacherId   String
+  classroomId String?
+  weekday     Int
+  startDate   DateTime? @db.Date
+  endDate     DateTime? @db.Date
+  startTime   String
+  endTime     String
+  isActive    Boolean  @default(true)
+  note        String?  @db.Text
+  class       TeachingClass @relation(fields: [classId], references: [id])
+  teacher     Teacher       @relation(fields: [teacherId], references: [id])
+  classroom   Classroom?    @relation(fields: [classroomId], references: [id])
+  lessons     LessonSession[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Lesson {
+  id                 String @id @default(cuid())
+  classId            String
+  lessonNo           Int
+  plannedDate        DateTime? @db.Date
+  plannedStartTime   DateTime?
+  plannedEndTime     DateTime?
+  defaultTeacherId   String?
+  defaultClassroomId String?
+  status             LessonPlanStatus @default(PLANNED)
+  note               String? @db.Text
+  class              TeachingClass @relation(fields: [classId], references: [id])
+  defaultTeacher     Teacher? @relation("LessonDefaultTeacher", fields: [defaultTeacherId], references: [id])
+  defaultClassroom   Classroom? @relation("LessonDefaultClassroom", fields: [defaultClassroomId], references: [id])
+  sessions           LessonSession[]
+  changeRequests     LessonChangeRequest[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([classId, lessonNo])
+  @@index([plannedDate])
+  @@index([defaultTeacherId])
+  @@index([defaultClassroomId])
+}
+
+enum LessonPlanStatus {
+  PLANNED
+  COMPLETED
+  CANCELLED
+}
+
+model LessonSession {
+  id          String @id @default(cuid())
+  lessonId    String?
+  scheduleId  String?
+  classId     String
+  teacherId   String
+  classroomId String?
+  sessionNo   Int @default(1)
+  sessionType LessonSessionType @default(REGULAR)
+  lessonDate  DateTime @db.Date
+  startTime   DateTime
+  endTime     DateTime
+  status      LessonStatus @default(PENDING)
+  changeRequestId String?
+  submittedAt DateTime?
+  submittedBy String?
+  submitIp    String?
+  submitUserAgent String? @db.Text
+  submitLatitude Float?
+  submitLongitude Float?
+  locationDistanceMeters Float?
+  locationFlag LessonSessionLocationFlag @default(NOT_PROVIDED)
+  note        String? @db.Text
+  modifiedAt  DateTime?
+  modifiedBy  String?
+  lesson      Lesson?          @relation(fields: [lessonId], references: [id])
+  schedule    CourseSchedule? @relation(fields: [scheduleId], references: [id])
+  class       TeachingClass    @relation(fields: [classId], references: [id])
+  teacher     Teacher          @relation(fields: [teacherId], references: [id])
+  classroom   Classroom?       @relation(fields: [classroomId], references: [id])
+  changeRequest LessonChangeRequest? @relation("LessonSessionAppliedChangeRequest", fields: [changeRequestId], references: [id])
+  targetChangeRequests LessonChangeRequest[] @relation("LessonChangeTargetSession")
+  attendanceRecords AttendanceRecord[]
+  photos      AttendancePhoto[]
+  consumptionLedgers LessonConsumptionLedger[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([lessonDate])
+  @@index([lessonId])
+  @@index([teacherId])
+  @@index([classId])
+  @@index([changeRequestId])
+  @@unique([classId, teacherId, lessonDate, startTime, endTime], name: "unique_lesson_slot")
+  @@unique([lessonId, sessionNo], name: "unique_lesson_session_no")
+}
+
+enum LessonStatus {
+  PENDING
+  PENDING_REVIEW
+  SUBMITTED
+  CANCELLED
+}
+
+enum LessonSessionLocationFlag {
+  NOT_PROVIDED
+  NORMAL
+  ABNORMAL
+}
+
+enum LessonSessionType {
+  REGULAR
+  EXTRA
+  MAKEUP
+  SPLIT
+}
+
+model LessonChangeRequest {
+  id                  String @id @default(cuid())
+  type                LessonChangeRequestType
+  status              LessonChangeRequestStatus @default(PENDING)
+  classId             String?
+  lessonId            String?
+  lessonSessionId     String?
+  requestedById       String
+  reviewedById        String?
+  reason              String? @db.Text
+  requestNote         String? @db.Text
+  reviewNote          String? @db.Text
+  payloadJson         Json?
+  approvedPayloadJson Json?
+  requestedAt         DateTime @default(now())
+  reviewedAt          DateTime?
+  class               TeachingClass? @relation(fields: [classId], references: [id])
+  lesson              Lesson? @relation(fields: [lessonId], references: [id])
+  lessonSession       LessonSession? @relation("LessonChangeTargetSession", fields: [lessonSessionId], references: [id])
+  requestedBy         User @relation("LessonChangeRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy          User? @relation("LessonChangeReviewedBy", fields: [reviewedById], references: [id])
+  appliedSessions     LessonSession[] @relation("LessonSessionAppliedChangeRequest")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([status])
+  @@index([type])
+  @@index([classId])
+  @@index([lessonId])
+  @@index([lessonSessionId])
+  @@index([requestedById])
+  @@index([reviewedById])
+}
+
+enum LessonChangeRequestType {
+  RESCHEDULE
+  EXTRA_LESSON
+  MAKEUP_SESSION
+  SPLIT_SESSION
+  CANCEL_SESSION
+}
+
+enum LessonChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AttendanceRecord {
+  id              String @id @default(cuid())
+  lessonSessionId String
+  studentId        String
+  status           AttendanceStatus
+  consumedLessons  Float @default(0)
+  note             String? @db.Text
+  lessonSession    LessonSession @relation(fields: [lessonSessionId], references: [id])
+  student          Student       @relation(fields: [studentId], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([lessonSessionId, studentId])
+  @@index([studentId])
+  @@index([status])
+}
+
+model LessonPackage {
+  id                 String @id @default(cuid())
+  studentId          String
+  classId            String?
+  subjectTag         String?
+  purchasedLessons   Float
+  giftedLessons      Float @default(0)
+  totalLessons       Float
+  amountPaid         Float @default(0)
+  unitPrice          Float @default(0)
+  remainingLessons   Float
+  validUntil         DateTime? @db.Date
+  note               String? @db.Text
+  sourceType         LessonPackageSourceType @default(NORMAL)
+  originalPurchasedLessons Float?
+  preSystemConsumedLessons Float?
+  createdById        String?
+  student            Student @relation(fields: [studentId], references: [id])
+  class              TeachingClass? @relation(fields: [classId], references: [id])
+  createdBy          User? @relation(fields: [createdById], references: [id])
+  ledgers            LessonConsumptionLedger[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([studentId])
+  @@index([classId])
+  @@index([subjectTag])
+  @@index([sourceType])
+  @@index([createdById])
+}
+
+enum LessonPackageSourceType {
+  NORMAL
+  OPENING_BALANCE
+  GIFT
+}
+
+model LessonConsumptionLedger {
+  id              String @id @default(cuid())
+  studentId       String
+  lessonSessionId String?
+  packageId       String?
+  quantity        Float
+  type            LessonConsumptionLedgerType
+  reason          String? @db.Text
+  operatorId      String?
+  exportBatchId   String?
+  student         Student @relation(fields: [studentId], references: [id])
+  lessonSession   LessonSession? @relation(fields: [lessonSessionId], references: [id])
+  package         LessonPackage? @relation(fields: [packageId], references: [id])
+  operator        User? @relation(fields: [operatorId], references: [id])
+  createdAt       DateTime @default(now())
+
+  @@index([studentId])
+  @@index([lessonSessionId])
+  @@index([packageId])
+  @@index([type])
+  @@index([operatorId])
+  @@index([exportBatchId])
+}
+
+enum LessonConsumptionLedgerType {
+  CONSUME
+  TRIAL
+  OPENING_CONSUME
+  MANUAL_ADJUST
+  UNALLOCATED_CONSUME
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  LEAVE
+  ABSENT
+}
+
+model AttendancePhoto {
+  id              String @id @default(cuid())
+  lessonSessionId String
+  uploadedBy      String?
+  fileUrl         String @db.Text
+  fileName        String?
+  fileSize        Int?
+  mimeType        String?
+  width           Int?
+  height          Int?
+  sortOrder       Int @default(0)
+  lessonSession   LessonSession @relation(fields: [lessonSessionId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([lessonSessionId])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String
+  entityType  String
+  entityId    String?
+  beforeJson  Json?
+  afterJson   Json?
+  note        String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId])
+}
